@@ -1,0 +1,214 @@
+/**
+ * TikTok Creative Center — multi-region trend scraper
+ *
+ * Source: https://ads.tiktok.com/creative/creativeCenter/trends/hashtag
+ * Approach: render with a real browser (Playwright), then extract from the DOM.
+ *           The data is injected via SSR; there is no public API and plain HTTP
+ *           requests cannot retrieve it (signatures are produced during rendering).
+ *
+ * Output: data/trends-<period>.json
+ */
+import { chromium } from 'playwright';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(__dirname, '..');
+
+const PERIOD = Number(process.env.PERIOD || 7);
+// Note: IN (India) is invalid — TikTok was banned in India in 2020, so there is
+// no data and the request silently falls back to US.
+const REGIONS = (process.env.REGIONS || 'US,GB,BR,JP,DE,MX')
+  .split(',')
+  .map((s) => s.trim().toUpperCase())
+  .filter(Boolean);
+
+const REGION_NAMES = {
+  US: 'United States', GB: 'United Kingdom', BR: 'Brazil', JP: 'Japan',
+  DE: 'Germany', MX: 'Mexico', ID: 'Indonesia', PH: 'Philippines',
+  FR: 'France', ES: 'Spain', IT: 'Italy', KR: 'South Korea',
+  VN: 'Vietnam', TH: 'Thailand', CA: 'Canada', AU: 'Australia',
+  TR: 'Turkey', SA: 'Saudi Arabia', AE: 'United Arab Emirates',
+};
+
+const BASE = 'https://ads.tiktok.com/creative/creativeCenter/trends/hashtag';
+
+/** Parse hashtags from page text. Format: rank / #tag / category / number / Posts / number / Views */
+function parseTrends(text) {
+  const lines = String(text || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const out = [];
+  const seen = new Set();
+
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^#(\S+)$/);
+    if (!m) continue;
+    const hashtag = '#' + m[1];
+    if (seen.has(hashtag)) continue;
+    seen.add(hashtag);
+
+    let category = '';
+    let posts = '';
+    let views = '';
+
+    for (let j = i + 1; j < Math.min(i + 10, lines.length); j++) {
+      const l = lines[j];
+      if (/^#/.test(l)) break;
+      if (/^(Posts|Views|Videos?|Trends?)$/i.test(l)) continue;
+
+      if (/^[\d.,]+[KMB]?$/.test(l)) {
+        const next = lines[j + 1] || '';
+        if (/^Posts$/i.test(next) && !posts) posts = l;
+        else if (/^Views$/i.test(next) && !views) views = l;
+      } else if (
+        !category &&
+        /^[A-Za-z&\s/,-]{3,40}$/.test(l) &&
+        !/^(See|View|Log|Sign|Action|Rank|Hashtag|Creator|analytics)/i.test(l)
+      ) {
+        category = l;
+      }
+    }
+
+    out.push({ rank: out.length + 1, hashtag, category, posts, views });
+  }
+
+  return out;
+}
+
+function readCountry(page) {
+  return page.evaluate(() => {
+    const t = document.body ? document.body.innerText : '';
+    const m = t.match(/trending now in\s*\n?\s*([^\n]{2,40})/i);
+    return m ? m[1].trim() : '';
+  });
+}
+
+function norm(s) {
+  return String(s || '').toLowerCase().replace(/\bthe\b/g, '').trim();
+}
+
+/**
+ * Prefer the system-installed Chrome (usually present on GitHub runners and locally)
+ * to avoid `playwright install --with-deps`, which installs apt packages and can
+ * take 10+ minutes or hang.
+ */
+async function launchBrowser() {
+  const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
+  const attempts = [
+    ['system-chrome', { channel: 'chrome', args }],
+    ['system-msedge', { channel: 'msedge', args }],
+    ['bundled-chromium', { args }],
+  ];
+  const errors = [];
+  for (const [name, opts] of attempts) {
+    try {
+      const b = await chromium.launch(opts);
+      console.log('Browser: ' + name);
+      return b;
+    } catch (e) {
+      errors.push(name + ': ' + String(e.message).split('\n')[0].slice(0, 100));
+    }
+  }
+  throw new Error('No usable browser\n  ' + errors.join('\n  '));
+}
+
+async function main() {
+  const browser = await launchBrowser();
+  const ctx = await browser.newContext({
+    locale: 'en-US',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await ctx.newPage();
+
+  const result = {};
+  let okCount = 0;
+
+  for (const region of REGIONS) {
+    const url = `${BASE}?region=${region}&period=${PERIOD}`;
+    process.stdout.write(`[${region}] `);
+
+    let items = [];
+    let country = '';
+
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await page.waitForTimeout(2500);
+        country = await readCountry(page);
+        const text = await page.evaluate(() => (document.body ? document.body.innerText : ''));
+        items = parseTrends(text);
+        if (items.length >= 3) break;
+      }
+    } catch (e) {
+      console.log(`✗ Error: ${e.message.slice(0, 80)}`);
+      result[region] = { region, period: PERIOD, valid: false, error: e.message, items: [] };
+      continue;
+    }
+
+    // Verify the region code actually took effect (invalid codes silently fall back to US)
+    const expect = REGION_NAMES[region];
+    const valid = expect ? norm(country).includes(norm(expect)) : Boolean(country);
+
+    if (!valid) {
+      console.log(`⚠ Region invalid or fell back (${country || '?'}), skipping`);
+      result[region] = { region, period: PERIOD, country, valid: false, items: [] };
+      continue;
+    }
+
+    console.log(`${items.length} items  [${country}]`);
+    result[region] = {
+      region,
+      country,
+      period: PERIOD,
+      valid: true,
+      items,
+    };
+    okCount += items.length;
+  }
+
+  await browser.close();
+
+  const dataDir = join(ROOT, 'data');
+  mkdirSync(dataDir, { recursive: true });
+  const outFile = join(dataDir, `trends-p${PERIOD}.json`);
+
+  // Keep a dated copy so changes can be compared over time
+  const histDir = join(dataDir, 'history');
+  mkdirSync(histDir, { recursive: true });
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    source: 'TikTok Creative Center (ads.tiktok.com)',
+    note: 'Anonymous free access returns only the Top 3 per region; data is SSR-injected and requires a real browser.',
+    period: PERIOD,
+    regions: REGIONS,
+    totalItems: okCount,
+    data: result,
+  };
+
+  const json = JSON.stringify(payload, null, 2);
+  writeFileSync(outFile, json + '\n', 'utf8');
+  writeFileSync(join(histDir, `${stamp}-p${PERIOD}.json`), json + '\n', 'utf8');
+
+  console.log(`\nTotal ${okCount} items across ${Object.values(result).filter((r) => r.valid).length} valid regions`);
+  console.log(`Written to ${outFile}`);
+
+  // Fail the Action when every region fails so problems are visible
+  if (okCount === 0) {
+    console.error('No data was retrieved for any region');
+    process.exit(1);
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

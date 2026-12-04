@@ -1,0 +1,68 @@
+name: TikTok Creative Center Trends
+
+on:
+  schedule:
+    # 04:00 UTC = 12:00 Asia/Shanghai, half an hour before the daily report job (12:30)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      period:
+        description: 'Period in days (7 / 30 / 120)'
+        required: false
+        default: '7'
+      regions:
+        description: 'Region codes, comma-separated'
+        required: false
+        default: 'US,GB,BR,JP,DE,MX'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiktok-trends
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Note: do NOT enable the npm cache — this step fails outright when the
+          # repo has no lock file (hit twice before: local and remote drifted apart
+          # and the old config got pushed back).
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # ubuntu-latest ships Google Chrome, so drive it with channel:'chrome'.
+      # Do not run playwright install --with-deps (apt installs are extremely slow
+      # and often hang for 10+ minutes).
+      - name: Verify Chrome
+        run: google-chrome --version || chromium --version || echo "Not preinstalled; will fall back to bundled chromium"
+
+      - name: Scrape trends
+        env:
+          PERIOD: ${{ github.event.inputs.period || '7' }}
+          REGIONS: ${{ github.event.inputs.regions || 'US,GB,BR,JP,DE,MX' }}
+        run: node scripts/scrape.mjs
+
+      # Deliberately does NOT commit data back to the repository.
+      # This keeps the public repo free of third-party content; the scraped
+      # JSON is published only as a short-lived workflow artifact.
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trends-${{ github.run_number }}
+          path: data/
+          retention-days: 30
