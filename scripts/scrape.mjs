@@ -2,9 +2,10 @@
  * TikTok Creative Center — multi-region trend scraper
  *
  * Source: https://ads.tiktok.com/creative/creativeCenter/trends/hashtag
- * Approach: render with a real browser (Playwright), then extract from the DOM.
- *           The data is injected via SSR; there is no public API and plain HTTP
- *           requests cannot retrieve it (signatures are produced during rendering).
+ * Approach: load the public Creative Center page in a real browser (Playwright)
+ *           and read the rendered DOM, exactly as a human visitor would. The
+ *           hashtag chart is rendered client-side, so a headless browser is the
+ *           only way to observe the table.
  *
  * Output: data/trends-<period>.json
  */
@@ -95,6 +96,12 @@ function norm(s) {
  * Prefer the system-installed Chrome (usually present on GitHub runners and locally)
  * to avoid `playwright install --with-deps`, which installs apt packages and can
  * take 10+ minutes or hang.
+ *
+ * The Chromium flags below are dictated by the CI container, not by a desire to
+ * hide: GitHub's Ubuntu runners run as a non-root user without a usable user
+ * namespace, so the browser's own sandbox cannot start (`--no-sandbox`), the
+ * default /dev/shm is 64 MB (`--disable-dev-shm-usage`), and there is no GPU
+ * (`--disable-gpu`). They have no effect on how requests reach TikTok.
  */
 async function launchBrowser() {
   const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
@@ -118,10 +125,12 @@ async function launchBrowser() {
 
 async function main() {
   const browser = await launchBrowser();
+  // The user agent is deliberately left at the browser's own value. Creative
+  // Center serves the same public table to every visitor, so there is nothing to
+  // gain from presenting ourselves as a different browser, and pretending to be
+  // one is exactly the kind of thing that makes a scraper look evasive.
   const ctx = await browser.newContext({
     locale: 'en-US',
-    userAgent:
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
     viewport: { width: 1440, height: 900 },
   });
   const page = await ctx.newPage();
@@ -187,7 +196,7 @@ async function main() {
   const payload = {
     generatedAt: new Date().toISOString(),
     source: 'TikTok Creative Center (ads.tiktok.com)',
-    note: 'Anonymous free access returns only the Top 3 per region; data is SSR-injected and requires a real browser.',
+    note: 'Anonymous free access returns only the Top 3 per region; the table is read from the rendered page.',
     period: PERIOD,
     regions: REGIONS,
     totalItems: okCount,

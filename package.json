@@ -2,6 +2,7 @@
   "name": "tiktok-cc-trends",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Scrape TikTok Creative Center trending hashtags by region via GitHub Actions",
   "scripts": {

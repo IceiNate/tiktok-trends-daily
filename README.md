@@ -12,10 +12,10 @@ No API key · No login · No server. Scraping runs on GitHub Actions runners, so
 
 TikTok does not publish a public "trends API". Creative Center (`ads.tiktok.com`) is the most authoritative free source, but:
 
-1. **The data is injected via server-side rendering (SSR)**, not exposed through a public API — a plain HTTP request will not retrieve it, and `/creative_radar_api/*` returns `40101 no permission`
+1. **The hashtag chart is rendered client-side**, not served as a JSON endpoint — the undocumented `/creative_radar_api/*` routes answer `40101 no permission`
 2. **Anonymous free access returns only the Top 3 per region** — clicking "View more" prompts a TikTok for Business login
 
-So the only viable approach is to **render the page with a real browser and extract from the DOM**. Running it on GitHub Actions means you do not have to keep a local Chrome instance around.
+So the approach is to **open the page in a real browser and read the table it renders**, which is what a human visitor sees. Running it on GitHub Actions means you do not have to keep a local Chrome instance around.
 
 ---
 
@@ -138,8 +138,9 @@ Any region available in Creative Center works. Verified:
 .
 ├── .github/workflows/scrape.yml   # Scheduled job definition
 ├── scripts/scrape.mjs             # Scraping and parsing logic
-├── data/                          # Output (committed automatically by the Action)
+├── data/                          # Output (git-ignored, never committed)
 ├── package.json
+├── LICENSE
 └── README.md
 ```
 
@@ -147,19 +148,26 @@ Any region available in Creative Center works. Verified:
 
 ## License
 
-The scripts in this repository are released under the **MIT License**.
+The scripts in this repository are released under the **MIT License** (see
+[LICENSE](LICENSE)). That license covers the code only — it does not grant any
+rights to data collected from TikTok.
 
 ## Legal notice and attribution
 
-**What this repository contains.** Only publicly displayed ranking numbers from
-TikTok Creative Center's anonymous, no-login pages: hashtag names, post counts,
-view counts and category labels. No videos, audio, images or user profiles are
-stored.
+**What this repository contains.** Only the publicly displayed ranking figures
+from TikTok Creative Center's anonymous, no-login pages: hashtag names, post
+counts, view counts and category labels. No videos, audio, images or user
+profiles are stored.
 
-**What it does not do.** It does not bypass authentication, paywalls,
-rate limits or technical protection measures. It does not use private APIs or
-scrape logged-in accounts. It performs one request per region per day, which is
-well below any plausible abuse threshold.
+**How it behaves.** It opens Creative Center in an ordinary browser, with that
+browser's own user agent, and reads the ranking table that any visitor without
+an account can already see. It does not sign in, does not use private or
+undocumented APIs, does not defeat authentication, paywalls, rate limits or
+technical protection measures, and does not present itself as a different
+client. It performs one page load per region per day, well below any plausible
+abuse threshold. Where a browser sandbox flag appears in the code
+(`--no-sandbox`), it exists because GitHub's own CI containers cannot start
+the sandbox — it changes nothing about what leaves the machine.
 
 **Terms of service.** TikTok's Terms of Service restrict automated collection
 of their content. This project is provided **for personal research and
