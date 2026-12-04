@@ -78,34 +78,36 @@ Field reference:
 
 ## Usage
 
-### Automatic (daily at 12:00 Asia/Shanghai)
+### Local (recommended)
 
-The cron is already configured in `.github/workflows/scrape.yml`: `0 4 * * *` = **12:00 Asia/Shanghai**. Each run uploads an artifact; it does not commit.
-
-On first use, go to the **Actions** page, select `TikTok Creative Center Trends`, and click **Run workflow** once to confirm it works.
-
-### Manual
-
-Actions → `TikTok Creative Center Trends` → **Run workflow**, with optional overrides:
-
-| Input | Default | Description |
-|---|---|---|
-| `period` | `7` | Period in days; only `7` / `30` / `120` are supported |
-| `regions` | `US,GB,BR,JP,DE,MX` | Region codes, comma-separated |
-
-### Running locally
+The scheduled workflow is **disabled by default** (`disabled_manually`). Run the
+scraper yourself; all six regions take about a minute.
 
 ```bash
-npm install
-npx playwright install chromium
-node scripts/scrape.mjs
+npm install            # playwright only; no browser download needed if Chrome is installed
+PERIOD=7 REGIONS=US,GB,BR,JP,DE,MX node scripts/scrape.mjs
 ```
 
-Environment variables:
+Requirements:
+
+- Node 20+
+- A local **Chrome or Edge**. `launchBrowser()` tries `channel: chrome`, then
+  `msedge`, then a bundled Chromium. Using the system browser avoids the
+  ~150 MB `playwright install` download entirely.
+
+Output lands in `data/trends-p7.json`, which is git-ignored.
+
+Then point the consumer at it:
 
 ```bash
-PERIOD=30 REGIONS=US,JP,KR node scripts/scrape.mjs
+export TIKTOK_CC_FILE=/path/to/data/trends-p7.json
 ```
+
+### On GitHub Actions
+
+The workflow still exists and can be re-enabled from the Actions tab
+("Enable workflow"). If you do, each run uploads the JSON as an artifact and
+**does not commit anything**.
 
 ---
 
