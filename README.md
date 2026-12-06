@@ -150,7 +150,8 @@ Any region available in Creative Center works. Verified:
 
 The scripts in this repository are released under the **MIT License** (see
 [LICENSE](LICENSE)). That license covers the code only — it does not grant any
-rights to data collected from TikTok.
+rights to data collected from TikTok. See [NOTICE.md](NOTICE.md) for the split
+between the code licence and the data.
 
 ## Legal notice and attribution
 

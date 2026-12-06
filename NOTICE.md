@@ -1,0 +1,34 @@
+# Notice
+
+## Code licence vs. data
+
+The source code in this repository is licensed under the MIT License — see
+[LICENSE](LICENSE).
+
+The MIT licence covers **the code only**. It does not grant any rights to data
+collected from TikTok Creative Center. That data remains the property of TikTok
+and its respective rights holders; what you may do with it is governed by
+TikTok's terms and by applicable law, not by this licence.
+
+This file exists because a licence file has to stay byte-identical to a
+recognised template to be machine-detectable. Appending extra clauses to
+`LICENSE` would make the repository show up as "unlicensed" even though the code
+is MIT. Keeping the clarification here preserves both.
+
+## What this repository contains
+
+Only the publicly displayed ranking figures from TikTok Creative Center's
+anonymous, no-login pages: hashtag names, post counts, view counts and category
+labels. No videos, audio, images or user profiles are stored.
+
+## How it behaves
+
+It loads Creative Center in an ordinary browser, with that browser's own user
+agent, and reads the ranking table that any visitor without an account can
+already see. It does not sign in, does not use private or undocumented APIs,
+does not defeat authentication, paywalls, rate limits or technical protection
+measures, and does not present itself as a different client.
+
+See the "Legal notice and attribution" section of [README.md](README.md) for the
+full statement, including the terms-of-service caveat and the request-volume
+argument.
