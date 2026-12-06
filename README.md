@@ -2,7 +2,7 @@
 
 > Automatically scrape trending hashtags from **TikTok Creative Center** across multiple regions every day via GitHub Actions.
 >
-> **This repository contains code only — no scraped data is ever committed.** Results are published as short-lived workflow artifacts instead (see [Output](#output)).
+> **This repository contains code only — no scraped data is ever committed, and CI publishes no artifacts either.** Results stay on the machine that runs the scraper (see [Output](#output)).
 
 No API key · No login · No server. Scraping runs on GitHub Actions runners, so you do not need a browser installed locally.
 
@@ -21,25 +21,23 @@ So the approach is to **open the page in a real browser and read the table it re
 
 ## Output
 
-The workflow writes JSON locally on the runner and uploads it as a build
-artifact named `trends-<run_number>`, retained for one day:
+There is no artifact step. The workflow writes JSON into the runner's workspace
+only, and the data is discarded together with the runner. Nothing is published:
+no commit, no artifact, nothing downloadable from Actions.
 
-**Actions → TikTok Creative Center Trends → (pick a run) → Artifacts → `trends-<N>`**
-
-In a public repository an artifact is downloadable by any signed-in GitHub user
-while it exists, which is why the window is kept to one day — enough for the
-same-day downstream report job, and no longer.
+To get the numbers, run the scraper locally (see [Usage](#usage)) and read
+`data/trends-p7.json`.
 
 ```jsonc
 // trends-p7.json  (period = 7 days)
 { "generatedAt": "...", "period": 7, "regions": [...], "data": { ... } }
 ```
 
-**Nothing is committed back to git.** This is deliberate: scraping the platform
-for your own analysis is one thing, republishing a mirror of its data from a
-public repository is another. Keeping the repo code-only keeps the distribution
-surface at zero. Download the artifact when you need the numbers, or run
-`node scripts/scrape.mjs` locally.
+**Nothing is published from CI.** This is deliberate: scraping the platform for
+your own analysis is one thing, republishing a mirror of its data from a public
+repository is another. Keeping the repo code-only — and keeping CI output off
+artifact storage — keeps the distribution surface at zero. Run
+`node scripts/scrape.mjs` locally when you need the numbers.
 
 JSON structure:
 
@@ -126,8 +124,9 @@ export TIKTOK_CC_FILE=/path/to/data/trends-p7.json
 ### On GitHub Actions
 
 The workflow still exists and can be re-enabled from the Actions tab
-("Enable workflow"). If you do, each run uploads the JSON as an artifact and
-**does not commit anything**.
+("Enable workflow"). If you do, each run scrapes and **discards its output** —
+the job is a smoke test only. Nothing is uploaded or committed; run the scraper
+locally to obtain the data.
 
 ---
 

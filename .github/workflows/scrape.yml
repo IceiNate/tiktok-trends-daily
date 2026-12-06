@@ -59,17 +59,8 @@ jobs:
           REGIONS: ${{ github.event.inputs.regions || 'US,GB,BR,JP,DE,MX' }}
         run: xvfb-run -a node scripts/scrape.mjs
 
-      # Deliberately does NOT commit data back to the repository.
-      # This keeps the public repo free of third-party content; the scraped
-      # JSON is published only as a short-lived workflow artifact.
-      # Artifacts in a public repository are downloadable by any signed-in
-      # GitHub user while they exist, so the retention window is deliberately
-      # one day: long enough for the same-day 04:30 consumer job, short enough
-      # to keep the distribution window narrow.
-      - name: Upload artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: trends-${{ github.run_number }}
-          path: data/
-          retention-days: 1
+      # Deliberately publishes nothing: no commit, no artifact.
+      # The scraped JSON stays in the runner's workspace and is discarded with
+      # the runner, so neither the repository nor artifact storage ever holds
+      # third-party data. Use a local run (`node scripts/scrape.mjs`) when you
+      # actually need the numbers.

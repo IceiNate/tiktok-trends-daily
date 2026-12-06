@@ -21,10 +21,10 @@ Only the publicly displayed ranking figures from TikTok Creative Center's
 anonymous, no-login pages: hashtag names, post counts, view counts and category
 labels. No videos, audio, images or user profiles are stored.
 
-Scraped output is never committed. It appears only as a workflow artifact,
-retained for **one day**, and in a public repository an artifact is downloadable
-by any signed-in GitHub user while it exists. The repository itself stores no
-scraped data.
+Scraped output is never published. It is **not committed** and **not uploaded as
+a workflow artifact**; a CI run writes the JSON into the runner's workspace only,
+and the data is discarded with the runner. Neither the repository nor GitHub
+artifact storage holds scraped data — run the scraper locally to obtain it.
 
 ## How it behaves
 
