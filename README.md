@@ -88,14 +88,30 @@ npm install            # playwright only; no browser download needed if Chrome i
 PERIOD=7 REGIONS=US,GB,BR,JP,DE,MX node scripts/scrape.mjs
 ```
 
+On a Linux machine without a display, prefix the command with `xvfb-run -a`. A
+window is needed for a reason, not for show; see the first bullet below.
+
 Requirements:
 
 - Node 20+
 - A local **Chrome or Edge**. `launchBrowser()` tries `channel: chrome`, then
   `msedge`, then a bundled Chromium. Using the system browser avoids the
   ~150 MB `playwright install` download entirely.
+- **A display, so the browser runs with a window** (or `xvfb-run` on a headless
+  Linux box). Playwright's headless builds advertise a `HeadlessChrome` product
+  token in the user agent, and Creative Center answers that navigation with an
+  HTTP error status — `net::ERR_HTTP_RESPONSE_CODE_FAILURE`, with the table
+  never rendering. Measured on one machine minutes apart, the only variable
+  being the window, headless failed and a visible window returned the rows.
+  Setting `HEADLESS=1` opts back into headless mode and prints a warning; expect
+  every region to fail.
 
 Output lands in `data/trends-p7.json`, which is git-ignored.
+
+If every region fails, the existing snapshot is left alone: the run writes
+`data/FAILED-<date>-p7.json` with the diagnostics and exits non-zero, rather
+than emptying a good file. Losing yesterday's table to a blocked run would
+destroy the only record of what had been collected.
 
 Then point the consumer at it:
 
@@ -117,7 +133,7 @@ Any region available in Creative Center works. Verified:
 
 `US` `GB` `BR` `JP` `DE` `MX` `ID` `PH` `FR` `ES` `IT` `KR` `VN` `TH` `CA` `AU` `TR` `SA` `AE`
 
-> ⚠️ **`IN` (India) is not supported**: TikTok was banned in India in 2020, so Creative Center has no data for it. Passing `IN` **silently falls back to the United States**. The script validates the returned country name and marks such results `valid: false` before skipping them.
+> ⚠️ **`IN` (India) is not supported**: TikTok was banned in India in 2020, so Creative Center has no data for it. Passing `IN` **silently falls back to the United States**. The script validates the returned country name and marks such results `valid: false` before skipping them. Any code that is not in the known list is treated the same way — previously the check degraded to "a country name was present", so an unknown code was accepted and its rows filed under a market that never produced them.
 
 ---
 
@@ -128,6 +144,7 @@ Any region available in Creative Center works. Verified:
 | Top 3 per region only | Hard limit for anonymous free access; more requires a TikTok for Business login |
 | Hashtags only | Currently scrapes only the Hashtag chart; the `trends/video` and `trends/song` pages have a similar structure and could be added |
 | Depends on page DOM | A Creative Center redesign will break parsing; `parseTrends()` will need updating |
+| Needs a visible window | Headless builds are rejected by the page (see Usage); on servers this means `xvfb-run` |
 | Actions minutes | Actions are free and unmetered for public repositories |
 
 ---
@@ -141,6 +158,7 @@ Any region available in Creative Center works. Verified:
 ├── data/                          # Output (git-ignored, never committed)
 ├── package.json
 ├── LICENSE
+├── NOTICE.md
 └── README.md
 ```
 
@@ -160,15 +178,16 @@ from TikTok Creative Center's anonymous, no-login pages: hashtag names, post
 counts, view counts and category labels. No videos, audio, images or user
 profiles are stored.
 
-**How it behaves.** It opens Creative Center in an ordinary browser, with that
-browser's own user agent, and reads the ranking table that any visitor without
-an account can already see. It does not sign in, does not use private or
-undocumented APIs, does not defeat authentication, paywalls, rate limits or
-technical protection measures, and does not present itself as a different
-client. It performs one page load per region per day, well below any plausible
-abuse threshold. Where a browser sandbox flag appears in the code
-(`--no-sandbox`), it exists because GitHub's own CI containers cannot start
-the sandbox — it changes nothing about what leaves the machine.
+**How it behaves.** It opens Creative Center in an ordinary browser, in a real
+window, with that browser's own user agent — no override is set anywhere in the
+code — and reads the ranking table that any visitor without an account can
+already see. It does not sign in, does not use private or undocumented APIs,
+does not defeat authentication, paywalls, rate limits or technical protection
+measures, and does not present itself as a different client. It performs one
+page load per region per day, well below any plausible abuse threshold. Where a
+browser sandbox flag appears in the code (`--no-sandbox`), it exists because
+GitHub's own CI containers cannot start the sandbox — it changes nothing about
+what leaves the machine.
 
 **Terms of service.** TikTok's Terms of Service restrict automated collection
 of their content. This project is provided **for personal research and

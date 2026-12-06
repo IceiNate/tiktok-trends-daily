@@ -50,11 +50,14 @@ jobs:
       - name: Verify Chrome
         run: google-chrome --version || chromium --version || echo "Not preinstalled; will fall back to bundled chromium"
 
+      # xvfb-run gives the browser a real display, which the scrape needs: a
+      # headless build advertises a "HeadlessChrome" user agent and this page
+      # rejects that navigation outright. The runner has xvfb preinstalled.
       - name: Scrape trends
         env:
           PERIOD: ${{ github.event.inputs.period || '7' }}
           REGIONS: ${{ github.event.inputs.regions || 'US,GB,BR,JP,DE,MX' }}
-        run: node scripts/scrape.mjs
+        run: xvfb-run -a node scripts/scrape.mjs
 
       # Deliberately does NOT commit data back to the repository.
       # This keeps the public repo free of third-party content; the scraped

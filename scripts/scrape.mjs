@@ -105,22 +105,45 @@ function norm(s) {
  */
 async function launchBrowser() {
   const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
+  // Headless is NOT the default, and that is a functional requirement rather
+  // than a preference. Playwright's headless builds report
+  // "...Chrome/158.0.0.0 Safari/537.36" with a "HeadlessChrome" product token,
+  // and Creative Center answers that navigation with an HTTP error status
+  // (net::ERR_HTTP_RESPONSE_CODE_FAILURE). Measured on one machine, minutes
+  // apart, the only variable being the browser binary and this flag: headless
+  // failed, a real window returned the table. Running with a window is also the
+  // honest option: the user agent is then the browser's genuine one, with no
+  // override anywhere in this file.
+  //
+  // On a machine without a display (Linux CI), wrap the command in xvfb-run.
+  const headless = process.env.HEADLESS === '1';
   const attempts = [
-    ['system-chrome', { channel: 'chrome', args }],
-    ['system-msedge', { channel: 'msedge', args }],
-    ['bundled-chromium', { args }],
+    ['system-chrome', { channel: 'chrome', args, headless }],
+    ['system-msedge', { channel: 'msedge', args, headless }],
+    ['bundled-chromium', { args, headless }],
   ];
   const errors = [];
   for (const [name, opts] of attempts) {
     try {
       const b = await chromium.launch(opts);
-      console.log('Browser: ' + name);
+      console.log('Browser: ' + name + (headless ? ' (headless)' : ''));
+      if (headless) {
+        console.log(
+          'WARNING: headless mode reports a "HeadlessChrome" user agent, which' +
+            ' this page has been observed to reject. If every region fails, run' +
+            ' with a window or under xvfb-run instead.'
+        );
+      }
       return b;
     } catch (e) {
       errors.push(name + ': ' + String(e.message).split('\n')[0].slice(0, 100));
     }
   }
-  throw new Error('No usable browser\n  ' + errors.join('\n  '));
+  throw new Error(
+    'No usable browser\n  ' +
+      errors.join('\n  ') +
+      '\n  On Linux without a display, run under xvfb-run (see README).'
+  );
 }
 
 async function main() {
@@ -161,12 +184,19 @@ async function main() {
       continue;
     }
 
-    // Verify the region code actually took effect (invalid codes silently fall back to US)
+    // Verify the region code actually took effect. An unknown code is never
+    // trusted: the page answers it by falling back to some other market, so the
+    // rows belong to a region the caller did not ask for. This previously
+    // accepted anything, because the check degraded to "did we see a country
+    // name"; a request for ZZ returned US rows and they were filed under ZZ.
     const expect = REGION_NAMES[region];
-    const valid = expect ? norm(country).includes(norm(expect)) : Boolean(country);
+    const valid = expect ? norm(country).includes(norm(expect)) : false;
 
     if (!valid) {
-      console.log(`⚠ Region invalid or fell back (${country || '?'}), skipping`);
+      const why = expect
+        ? `Region invalid or fell back (${country || '?'}), skipping`
+        : `Unknown region code, skipping (page reported ${country || '?'}; add it to REGION_NAMES if it is real)`;
+      console.log(`⚠ ${why}`);
       result[region] = { region, period: PERIOD, country, valid: false, items: [] };
       continue;
     }
@@ -204,17 +234,28 @@ async function main() {
   };
 
   const json = JSON.stringify(payload, null, 2);
+
+  // Check the result BEFORE touching the snapshot. Writing first and testing
+  // afterwards looks harmless and is not: a run where every region was blocked
+  // would replace yesterday's good table with an empty one, so the failure
+  // would destroy the only evidence of what had been collected. Observed while
+  // testing this script — a rejected navigation silently emptied a good
+  // six-region file.
+  if (okCount === 0) {
+    const failedFile = join(dataDir, `FAILED-${stamp}-p${PERIOD}.json`);
+    writeFileSync(failedFile, json + '\n', 'utf8');
+    console.error(
+      `No data was retrieved for any region. Existing trends-p${PERIOD}.json ` +
+        `left untouched; diagnostics written to ${failedFile}`
+    );
+    process.exit(1);
+  }
+
   writeFileSync(outFile, json + '\n', 'utf8');
   writeFileSync(join(histDir, `${stamp}-p${PERIOD}.json`), json + '\n', 'utf8');
 
   console.log(`\nTotal ${okCount} items across ${Object.values(result).filter((r) => r.valid).length} valid regions`);
   console.log(`Written to ${outFile}`);
-
-  // Fail the Action when every region fails so problems are visible
-  if (okCount === 0) {
-    console.error('No data was retrieved for any region');
-    process.exit(1);
-  }
 }
 
 main().catch((e) => {
