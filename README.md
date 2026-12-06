@@ -22,9 +22,13 @@ So the approach is to **open the page in a real browser and read the table it re
 ## Output
 
 The workflow writes JSON locally on the runner and uploads it as a build
-artifact named `trends-<run_number>`, retained for 30 days:
+artifact named `trends-<run_number>`, retained for one day:
 
 **Actions → TikTok Creative Center Trends → (pick a run) → Artifacts → `trends-<N>`**
+
+In a public repository an artifact is downloadable by any signed-in GitHub user
+while it exists, which is why the window is kept to one day — enough for the
+same-day downstream report job, and no longer.
 
 ```jsonc
 // trends-p7.json  (period = 7 days)

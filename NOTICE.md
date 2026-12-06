@@ -21,6 +21,11 @@ Only the publicly displayed ranking figures from TikTok Creative Center's
 anonymous, no-login pages: hashtag names, post counts, view counts and category
 labels. No videos, audio, images or user profiles are stored.
 
+Scraped output is never committed. It appears only as a workflow artifact,
+retained for **one day**, and in a public repository an artifact is downloadable
+by any signed-in GitHub user while it exists. The repository itself stores no
+scraped data.
+
 ## How it behaves
 
 It loads Creative Center in an ordinary browser, in a real window, with that
